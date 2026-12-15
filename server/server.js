@@ -32,7 +32,10 @@ const mqttService = new MotoSafeMQTTClient((mqttPayload) => {
     if (mqttPayload.motorState !== undefined) motorState = mqttPayload.motorState;
 
     latestTelemetry.timestamp = new Date().toTimeString().split(' ')[0];
+    latestTelemetry.motorState = motorState;
     latestTelemetry.healthScore = computeHealth(latestTelemetry);
+    telemetryHistory.push({ ...latestTelemetry });
+    if (telemetryHistory.length > 50) telemetryHistory.shift();
     broadcastWebSocket(latestTelemetry);
 });
 mqttService.connect();
@@ -46,7 +49,7 @@ const DB_FILE = path.join(__dirname, 'database.json');
 
 // System State
 let motorState = 'STOPPED';
-let targetPwm = 0;
+let targetPwm = 95;
 let telemetryHistory = [];
 let eventLogs = [
     { id: 1, timestamp: new Date().toISOString(), type: 'INFO', param: 'Backend Startup', val: 'Server Active', limit: 'N/A', status: 'Passed' }
@@ -88,7 +91,7 @@ const BASELINES = {
     temp: 45.0,
     vibration: 2.30,
     current: 3.50,
-    rpmMid: 1450
+    rpmMid: 550
 };
 
 // Telemetry Generator / Processor Engine
@@ -161,6 +164,8 @@ app.get('/api/telemetry/history', (req, res) => {
 app.post('/api/telemetry', (req, res) => {
     const data = req.body;
     if (data.temp !== undefined) latestTelemetry.temp = parseFloat(data.temp);
+    if (data.temp_dht !== undefined) latestTelemetry.temp_dht = parseFloat(data.temp_dht);
+    if (data.temp_ntc !== undefined) latestTelemetry.temp_ntc = parseFloat(data.temp_ntc);
     if (data.rpm !== undefined) latestTelemetry.rpm = parseInt(data.rpm);
     if (data.current !== undefined) latestTelemetry.current = parseFloat(data.current);
     if (data.voltage !== undefined) latestTelemetry.voltage = parseFloat(data.voltage);
@@ -170,7 +175,13 @@ app.post('/api/telemetry', (req, res) => {
     if (data.controlSource !== undefined) latestTelemetry.controlSource = data.controlSource;
 
     latestTelemetry.timestamp = new Date().toTimeString().split(' ')[0];
+    latestTelemetry.power = Number((latestTelemetry.voltage * latestTelemetry.current).toFixed(1));
+    latestTelemetry.motorState = motorState;
     latestTelemetry.healthScore = computeHealth(latestTelemetry);
+
+    telemetryHistory.push({ ...latestTelemetry });
+    if (telemetryHistory.length > 50) telemetryHistory.shift();
+    if (telemetryHistory.length % 5 === 0) saveDatabase();
 
     broadcastWebSocket(latestTelemetry);
     res.json({ status: 'success', message: 'ESP32 Telemetry Received' });

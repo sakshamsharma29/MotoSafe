@@ -77,7 +77,42 @@
                     <i class="fa-solid fa-wrench"></i>
                     <span>Maintenance & Logs</span>
                 </button>
+                <button class="nav-item" data-tab="architecture">
+                    <i class="fa-solid fa-diagram-project"></i>
+                    <span>Architecture & ROI</span>
+                </button>
             </nav>
+
+            <!-- Multi-Motor Industrial Fleet Switcher -->
+            <div class="sidebar-fleet-box">
+                <div class="fleet-header">
+                    <span><i class="fa-solid fa-industry"></i> Motor Fleet (3)</span>
+                    <span class="text-info" style="font-size:10px;">Live Switch</span>
+                </div>
+                <div class="fleet-list" id="fleet-list">
+                    <button class="fleet-item active" data-motor-id="MOTOR-01">
+                        <div class="fleet-item-meta">
+                            <span class="fleet-item-name">MOTOR-01</span>
+                            <span class="fleet-item-sub">Coolant Pump • 550 RPM</span>
+                        </div>
+                        <span class="fleet-score-pill" id="fleet-pill-MOTOR-01">100</span>
+                    </button>
+                    <button class="fleet-item" data-motor-id="MOTOR-02">
+                        <div class="fleet-item-meta">
+                            <span class="fleet-item-name">MOTOR-02</span>
+                            <span class="fleet-item-sub">HVAC Blower • 1150 RPM</span>
+                        </div>
+                        <span class="fleet-score-pill" id="fleet-pill-MOTOR-02">100</span>
+                    </button>
+                    <button class="fleet-item" data-motor-id="MOTOR-03">
+                        <div class="fleet-item-meta">
+                            <span class="fleet-item-name">MOTOR-03</span>
+                            <span class="fleet-item-sub">CNC Spindle • 2400 RPM</span>
+                        </div>
+                        <span class="fleet-score-pill" id="fleet-pill-MOTOR-03">100</span>
+                    </button>
+                </div>
+            </div>
 
             <!-- Quick Motor Summary Widget -->
             <div class="sidebar-summary-card">
@@ -96,7 +131,7 @@
                         <span id="sidebar-health-val">--</span>
                     </div>
                     <div class="progress-bar-bg">
-                        <div class="progress-bar-fill" id="sidebar-health-bar" style="width: 0%;"></div>
+                        <div class="progress-bar-fill green" id="sidebar-health-bar" style="width: 100%;"></div>
                     </div>
                 </div>
             </div>
@@ -109,13 +144,26 @@
             <section id="tab-overview" class="tab-page active">
                 <div class="section-title-row">
                     <div>
-                        <h2>Motor Condition Dashboard</h2>
-                        <p class="section-desc">Real-time telemetric health scores, baseline deviations & status warnings.</p>
+                        <h2 id="overview-motor-title">Motor Condition Dashboard — MOTOR-01 (Coolant Pump)</h2>
+                        <p class="section-desc">Real-time digital twin, AI root-cause fault diagnostics, baseline deviations & autonomous safety interlock.</p>
                     </div>
                     <div class="quick-action-btns">
+                        <button class="btn btn-outline" id="btn-learn-baseline" title="Sample 10s of steady operation to learn statistical Mean & StdDev baseline"><i class="fa-solid fa-brain"></i> Learn Baseline (10s)</button>
                         <button class="btn btn-danger" id="btn-quick-stop"><i class="fa-solid fa-circle-stop"></i> Emergency Stop</button>
                         <button class="btn btn-success" id="btn-quick-start"><i class="fa-solid fa-play"></i> Start Motor</button>
                     </div>
+                </div>
+
+                <!-- Autonomous Safety Trip Lockout Banner (Shown when Auto-Cutoff trips) -->
+                <div class="trip-banner" id="safety-trip-banner" style="display: none;">
+                    <div class="trip-banner-left">
+                        <i class="fa-solid fa-shield-halved"></i>
+                        <div>
+                            <h4>AUTONOMOUS SAFETY TRIP ENGAGED — PWM CUT TO 0%</h4>
+                            <p id="safety-trip-reason">Critical anomaly detected. Motor locked out to prevent winding burnout or mechanical failure.</p>
+                        </div>
+                    </div>
+                    <button class="btn btn-danger" id="btn-reset-trip"><i class="fa-solid fa-rotate-right"></i> Clear Fault & Reset Interlock</button>
                 </div>
 
                 <!-- Top Metric Cards Grid -->
@@ -191,7 +239,7 @@
                             <span class="metric-unit" style="margin-left: 8px;" id="val-power-inline">(28.4 W)</span>
                         </div>
                         <div class="baseline-comparison">
-                            <div class="baseline-text">Supply Volts: <span id="val-voltage-inline">12.1 V DC</span></div>
+                            <div class="baseline-text">Band: <span id="disp-current-baseline">1.50 – 3.50 A</span> • <span id="val-voltage-inline">12.1 V DC</span></div>
                             <div class="deviation-pill neutral" id="dev-current"><i class="fa-solid fa-equals"></i> Within Range</div>
                         </div>
                     </div>
@@ -241,6 +289,157 @@
                         <div class="baseline-comparison">
                             <div class="baseline-text">Est Torque: <span id="val-torque-display">0.85 Nm</span></div>
                             <div class="deviation-pill neutral"><i class="fa-solid fa-check"></i> High Efficiency</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Interactive Digital Twin & AI Predictive Diagnostics Row -->
+                <div class="twin-diagnostics-row">
+                    <!-- Left: Animated SVG Electric Motor Digital Twin -->
+                    <div class="twin-panel">
+                        <div class="panel-header" style="margin-bottom: 10px;">
+                            <div>
+                                <h3 class="panel-title"><i class="fa-solid fa-cube text-info"></i> Live Motor Digital Twin</h3>
+                                <span class="panel-subtitle">Real-time rotor speed, stator thermal glow & vibration kinematics</span>
+                            </div>
+                            <span class="badge badge-normal" id="twin-interlock-badge"><i class="fa-solid fa-shield-check"></i> AUTO-TRIP ARMED</span>
+                        </div>
+
+                        <div class="twin-canvas-wrap">
+                            <div class="motor-svg-box" id="motor-svg-container">
+                                <svg id="motor-twin-svg" viewBox="0 0 300 175" width="100%" height="165" aria-label="Interactive Motor Digital Twin">
+                                    <defs>
+                                        <linearGradient id="casingGrad" x1="0" y1="0" x2="0" y2="1">
+                                            <stop offset="0%" stop-color="#334155"/>
+                                            <stop offset="50%" stop-color="#1e293b"/>
+                                            <stop offset="100%" stop-color="#0f172a"/>
+                                        </linearGradient>
+                                        <linearGradient id="statorGlowGrad" x1="0" y1="0" x2="1" y2="1">
+                                            <stop offset="0%" id="stator-stop-1" stop-color="#10b981" stop-opacity="0.75"/>
+                                            <stop offset="100%" id="stator-stop-2" stop-color="#059669" stop-opacity="0.35"/>
+                                        </linearGradient>
+                                    </defs>
+
+                                    <!-- Mounting Base Plate -->
+                                    <rect x="65" y="142" width="140" height="10" rx="3" fill="#475569"/>
+                                    <rect x="78" y="128" width="16" height="14" fill="#334155"/>
+                                    <rect x="176" y="128" width="16" height="14" fill="#334155"/>
+
+                                    <!-- Motor Main Stator Housing & Cooling Fins -->
+                                    <rect x="62" y="34" width="146" height="96" rx="12" fill="url(#casingGrad)" stroke="#475569" stroke-width="2"/>
+                                    <line x1="74" y1="44" x2="196" y2="44" stroke="#475569" stroke-width="2"/>
+                                    <line x1="74" y1="54" x2="196" y2="54" stroke="#475569" stroke-width="2"/>
+                                    <line x1="74" y1="110" x2="196" y2="110" stroke="#475569" stroke-width="2"/>
+                                    <line x1="74" y1="120" x2="196" y2="120" stroke="#475569" stroke-width="2"/>
+
+                                    <!-- Cutaway Stator Winding Core (Thermal Glow Target) -->
+                                    <rect x="85" y="60" width="100" height="44" rx="6" fill="#0b0f19" stroke="#334155" stroke-width="1.5"/>
+                                    <rect id="twin-stator-core" x="90" y="64" width="90" height="36" rx="4" fill="url(#statorGlowGrad)"/>
+                                    <!-- Copper Coil Windings -->
+                                    <g id="twin-coils" stroke="#fbbf24" stroke-width="2" opacity="0.85">
+                                        <line x1="100" y1="66" x2="100" y2="98"/>
+                                        <line x1="112" y1="66" x2="112" y2="98"/>
+                                        <line x1="124" y1="66" x2="124" y2="98"/>
+                                        <line x1="136" y1="66" x2="136" y2="98"/>
+                                        <line x1="148" y1="66" x2="148" y2="98"/>
+                                        <line x1="160" y1="66" x2="160" y2="98"/>
+                                        <line x1="172" y1="66" x2="172" y2="98"/>
+                                    </g>
+
+                                    <!-- Terminal Junction Box (Top) -->
+                                    <rect x="115" y="18" width="40" height="16" rx="3" fill="#1e293b" stroke="#64748b" stroke-width="1.5"/>
+                                    <circle cx="135" cy="26" r="3" id="twin-power-led" fill="#10b981"/>
+
+                                    <!-- Rotating Shaft -->
+                                    <rect x="18" y="77" width="38" height="10" rx="2" fill="#94a3b8"/>
+                                    <rect x="208" y="75" width="32" height="14" rx="2" fill="#cbd5e1"/>
+
+                                    <!-- Rear Cooling Fan / Optical Wheel (Rotates in JS!) -->
+                                    <g id="twin-rotor-wheel" transform="translate(38, 82)">
+                                        <circle cx="0" cy="0" r="24" fill="#0f172a" stroke="#38bdf8" stroke-width="2" stroke-dasharray="6 4"/>
+                                        <g id="twin-fan-blades">
+                                            <rect x="-3" y="-21" width="6" height="42" rx="2" fill="#38bdf8" opacity="0.85"/>
+                                            <rect x="-21" y="-3" width="42" height="6" rx="2" fill="#38bdf8" opacity="0.85"/>
+                                            <circle cx="0" cy="0" r="6" fill="#e2e8f0"/>
+                                        </g>
+                                    </g>
+
+                                    <!-- Drive Pulley / Shaft Coupling (Right) -->
+                                    <g id="twin-drive-pulley" transform="translate(254, 82)">
+                                        <circle cx="0" cy="0" r="20" fill="#1e293b" stroke="#94a3b8" stroke-width="2.5"/>
+                                        <line x1="-15" y1="0" x2="15" y2="0" stroke="#38bdf8" stroke-width="2.5"/>
+                                        <line x1="0" y1="-15" x2="0" y2="15" stroke="#38bdf8" stroke-width="2.5"/>
+                                        <circle cx="0" cy="0" r="5" fill="#f59e0b"/>
+                                    </g>
+
+                                    <!-- Sensor Nodes Overlay -->
+                                    <circle cx="135" cy="60" r="4" fill="#f59e0b"/>
+                                    <circle cx="204" cy="56" r="4" fill="#8b5cf6"/>
+                                    <circle cx="38" cy="54" r="4" fill="#06b6d4"/>
+                                </svg>
+                            </div>
+
+                            <div class="twin-callouts">
+                                <div class="twin-callout-item">
+                                    <span><i class="fa-solid fa-fire text-warning"></i> Stator Core</span>
+                                    <strong id="twin-val-temp">36.5 °C</strong>
+                                </div>
+                                <div class="twin-callout-item">
+                                    <span><i class="fa-solid fa-rotate text-info"></i> Shaft Speed</span>
+                                    <strong id="twin-val-rpm">550 RPM</strong>
+                                </div>
+                                <div class="twin-callout-item">
+                                    <span><i class="fa-solid fa-wave-square text-purple"></i> Bearing RMS</span>
+                                    <strong id="twin-val-vib">1.45 g</strong>
+                                </div>
+                                <div class="twin-callout-item">
+                                    <span><i class="fa-solid fa-bolt text-primary"></i> Load Draw</span>
+                                    <strong id="twin-val-power">28.4 W</strong>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right: AI Root-Cause Fault Diagnostics & Predictive Engine -->
+                    <div class="ai-diag-panel">
+                        <div class="panel-header" style="margin-bottom: 4px;">
+                            <div>
+                                <h3 class="panel-title"><i class="fa-solid fa-microchip text-purple"></i> AI Root-Cause Diagnostics & Predictive Engine</h3>
+                                <span class="panel-subtitle">Multi-sensor fusion, statistical Z-score & thermal slope forecasting</span>
+                            </div>
+                            <span class="badge badge-normal" id="diag-status-badge">STEADY STATE</span>
+                        </div>
+
+                        <div class="diag-main-box" id="diag-main-box">
+                            <div class="diag-top-line">
+                                <span class="diag-title" id="diag-fault-name">Healthy Steady-State Operation</span>
+                                <span class="diag-confidence" id="diag-confidence">98% Confidence</span>
+                            </div>
+                            <p class="diag-action-text" id="diag-action-text">All mechanical, thermal & electrical signatures match learned motor baseline. No intervention required.</p>
+                        </div>
+
+                        <div class="diag-metrics-row">
+                            <div class="diag-mini-box">
+                                <span class="diag-mini-label">Thermal Slope (dT/dt)</span>
+                                <span class="diag-mini-val text-success" id="diag-thermal-slope">+0.00 °C/min</span>
+                                <span style="font-size: 10px; color: var(--text-dim);" id="diag-ttf-text">Safe Thermal Margin</span>
+                            </div>
+                            <div class="diag-mini-box">
+                                <span class="diag-mini-label">Z-Score Anomaly Index</span>
+                                <span class="diag-mini-val text-info" id="diag-zscore">0.42 σ</span>
+                                <span style="font-size: 10px; color: var(--text-dim);" id="diag-baseline-status">Default Industrial Profile</span>
+                            </div>
+                            <div class="diag-mini-box">
+                                <span class="diag-mini-label">Est. Downtime Saved</span>
+                                <span class="diag-mini-val text-success" id="diag-roi-saved">₹18,500</span>
+                                <span style="font-size: 10px; color: var(--text-dim);">vs Reactive Burnout</span>
+                            </div>
+                        </div>
+
+                        <div class="calib-bar-wrap" id="calib-status-row">
+                            <span style="font-size: 12px; color: var(--text-muted);" id="calib-status-text">
+                                <i class="fa-solid fa-circle-info text-info"></i> Tip: Click <strong>Learn Baseline (10s)</strong> to auto-calibrate statistical thresholds, or test faults in <strong>Motor Control</strong>.
+                            </span>
                         </div>
                     </div>
                 </div>
@@ -362,15 +561,15 @@
                         <div class="sensor-card-metrics">
                             <div class="s-metric">
                                 <span class="s-label">Current RPM</span>
-                                <span class="s-val" id="sensor-page-rpm">1450 RPM</span>
+                                <span class="s-val" id="sensor-page-rpm">0 RPM</span>
                             </div>
                             <div class="s-metric">
                                 <span class="s-label">Target Baseline</span>
-                                <span class="s-val">1450 ±50 RPM</span>
+                                <span class="s-val" id="sensor-page-rpm-target">550 ±50 RPM</span>
                             </div>
                             <div class="s-metric">
                                 <span class="s-label">Slip Ratio</span>
-                                <span class="s-val text-success">0.2%</span>
+                                <span class="s-val text-success" id="sensor-page-slip">0.0%</span>
                             </div>
                         </div>
                         <div class="mini-chart-wrapper">
@@ -423,16 +622,45 @@
                                 <span class="s-val" id="sensor-page-vib">1.45 g</span>
                             </div>
                             <div class="s-metric">
-                                <span class="s-label">Frequency Peak</span>
-                                <span class="s-val">24.1 Hz</span>
+                                <span class="s-label">1× Shaft Freq</span>
+                                <span class="s-val" id="sensor-page-freq">9.2 Hz</span>
                             </div>
                             <div class="s-metric">
                                 <span class="s-label">Bearing Condition</span>
-                                <span class="s-val text-success">Good</span>
+                                <span class="s-val text-success" id="sensor-page-bearing">Good</span>
                             </div>
                         </div>
                         <div class="mini-chart-wrapper">
                             <canvas id="miniVibChart"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Sensor Item 5: Acoustic Microphone -->
+                    <div class="sensor-detail-card">
+                        <div class="sensor-card-top">
+                            <div class="sensor-icon-box" style="background: rgba(34, 211, 238, 0.15); color: #22d3ee;"><i class="fa-solid fa-volume-high"></i></div>
+                            <div>
+                                <h4 class="sensor-title">Acoustic Sound Envelope Sensor</h4>
+                                <span class="sensor-sub">ESP32 GPIO 35 • 32-Sample Peak ADC</span>
+                            </div>
+                            <span class="sensor-conn-online"><i class="fa-solid fa-circle-dot"></i> Connected</span>
+                        </div>
+                        <div class="sensor-card-metrics">
+                            <div class="s-metric">
+                                <span class="s-label">Noise Level</span>
+                                <span class="s-val" id="sensor-page-sound">38.5 dB</span>
+                            </div>
+                            <div class="s-metric">
+                                <span class="s-label">Safe Limit</span>
+                                <span class="s-val">Max 55.0 dB</span>
+                            </div>
+                            <div class="s-metric">
+                                <span class="s-label">Acoustic State</span>
+                                <span class="s-val text-success" id="sensor-page-sound-state">Quiet</span>
+                            </div>
+                        </div>
+                        <div class="mini-chart-wrapper">
+                            <canvas id="miniSoundChart"></canvas>
                         </div>
                     </div>
                 </div>
@@ -442,12 +670,36 @@
             <section id="tab-analytics" class="tab-page">
                 <div class="section-title-row">
                     <div>
-                        <h2>Analytics & Health Correlations</h2>
-                        <p class="section-desc">Cross-parameter correlations to identify thermal runaway, mechanical friction or electrical overload.</p>
+                        <h2>Predictive Analytics, FFT Spectrum & Health Correlations</h2>
+                        <p class="section-desc">Frequency-domain vibration harmonics, multi-sensor correlations & failure mode attribution.</p>
                     </div>
                 </div>
 
                 <div class="analytics-grid">
+                    <div class="chart-panel">
+                        <div class="panel-header">
+                            <div>
+                                <h3 class="panel-title"><i class="fa-solid fa-chart-column text-purple"></i> Vibration Frequency Spectrum (FFT Harmonics)</h3>
+                                <span class="panel-subtitle">Isolates 1× Unbalance, 2× Misalignment & Bearing BPFO wear</span>
+                            </div>
+                        </div>
+                        <div class="chart-wrapper">
+                            <canvas id="chartVibFFT"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="chart-panel">
+                        <div class="panel-header">
+                            <div>
+                                <h3 class="panel-title"><i class="fa-solid fa-chart-pie text-success"></i> Health Penalty & Risk Attribution</h3>
+                                <span class="panel-subtitle">Real-time stress contribution across 5 telemetry domains</span>
+                            </div>
+                        </div>
+                        <div class="chart-wrapper">
+                            <canvas id="chartHealthBreakdown"></canvas>
+                        </div>
+                    </div>
+
                     <div class="chart-panel">
                         <div class="panel-header">
                             <h3 class="panel-title"><i class="fa-solid fa-temperature-arrow-up"></i> Temperature vs Motor Current Correlation</h3>
@@ -498,6 +750,17 @@
 
                             <div class="control-switch-group">
                                 <div>
+                                    <label class="control-label">Autonomous Safety Interlock (Auto-Trip)</label>
+                                    <span class="control-desc">Automatically cuts PWM to 0% when critical fault or locked rotor persists.</span>
+                                </div>
+                                <label class="main-toggle-switch">
+                                    <input type="checkbox" id="toggle-auto-cutoff" checked>
+                                    <span class="toggle-slider"></span>
+                                </label>
+                            </div>
+
+                            <div class="control-switch-group">
+                                <div>
                                     <label class="control-label">Control Authority</label>
                                     <span class="control-desc">Select active control override source</span>
                                 </div>
@@ -522,22 +785,28 @@
                     <div class="config-card">
                         <div class="config-card-header">
                             <i class="fa-solid fa-bug text-warning"></i>
-                            <h3>Demo Fault Injector (For Testing Alerts)</h3>
+                            <h3>Interactive Fault Scenario Simulator</h3>
                         </div>
                         <div class="config-body">
-                            <p class="config-info-text">Simulate hardware anomalies to test baseline deviation algorithms and warning popups:</p>
+                            <p class="config-info-text">Inject realistic gradual physics faults to demonstrate predictive slopes, FFT harmonics & Auto-Trip:</p>
                             <div class="fault-buttons-grid">
                                 <button class="btn btn-outline-warning" id="inject-overheat">
-                                    <i class="fa-solid fa-fire-flame-curved"></i> Inject Overheating (58°C)
+                                    <i class="fa-solid fa-fire-flame-curved"></i> Thermal Runaway Ramp
                                 </button>
                                 <button class="btn btn-outline-warning" id="inject-vibration">
-                                    <i class="fa-solid fa-burst"></i> Inject High Vibration (3.8g)
+                                    <i class="fa-solid fa-burst"></i> Bearing Wear / Unbalance
                                 </button>
                                 <button class="btn btn-outline-warning" id="inject-overcurrent">
-                                    <i class="fa-solid fa-bolt-lightning"></i> Inject Overcurrent (4.5A)
+                                    <i class="fa-solid fa-bolt-lightning"></i> Electrical Overload (4.6A)
+                                </button>
+                                <button class="btn btn-danger" id="inject-stall">
+                                    <i class="fa-solid fa-lock"></i> Locked Rotor / Stall Trip
+                                </button>
+                                <button class="btn btn-outline" id="btn-learn-baseline-ctrl">
+                                    <i class="fa-solid fa-brain text-info"></i> Auto-Learn Baseline (10s)
                                 </button>
                                 <button class="btn btn-outline-success" id="reset-faults">
-                                    <i class="fa-solid fa-rotate-left"></i> Restore Normal Conditions
+                                    <i class="fa-solid fa-rotate-left"></i> Restore Normal & Reset
                                 </button>
                             </div>
                         </div>
@@ -623,60 +892,58 @@
                     </div>
                     <div class="config-body">
                         <pre class="code-block" id="esp32-code-snippet"><code>/*
- * MotoSafe ESP32 Telemetry & Web API Server
- * Open MotoSafe_ESP32_Firmware.ino directly in Arduino IDE!
+ * MotoSafe ESP32 Real-Time Telemetry & Autonomous Safety Firmware v3.0
+ * Hardware Pins: DHT22 (4), NTC (34), Sound (35), RPM ISR (27), MOSFET PWM (25), I2C (21/22)
  */
 
 #include &lt;WiFi.h&gt;
 #include &lt;WebServer.h&gt;
 #include &lt;ArduinoJson.h&gt;
+#include &lt;Wire.h&gt;
+#include &lt;DHT.h&gt;
 
 const char* ssid = "MotoSafe_ESP32_AP";
 const char* password = "motosafe_pass";
-
 WebServer server(80);
 
-const int PIN_TEMP    = 4;
-const int PIN_RPM     = 18;
-const int PIN_CURRENT = 34;
-const int PIN_VOLTAGE = 35;
-const int PIN_RELAY   = 26;
+const int PIN_DHT        = 4;   // DHT22 Digital 1-Wire
+const int PIN_NTC_TEMP   = 34;  // 10k NTC Thermistor ADC
+const int PIN_SOUND      = 35;  // Acoustic Envelope ADC
+const int PIN_RPM_SENSOR = 27;  // Optical Tachometer Interrupt
+const int PIN_MOSFET_PWM = 25;  // 5kHz LEDC PWM Motor Gate
+
+volatile unsigned long rpmPulseCount = 0;
+bool motorIsOn = false;
+void IRAM_ATTR rpmPulseISR() { rpmPulseCount++; }
 
 void handleTelemetry() {
-  StaticJsonDocument&lt;384&gt; doc;
-  doc["temp"]       = 36.5;
-  doc["rpm"]        = 1450;
-  doc["current"]    = 2.35;
-  doc["voltage"]    = 12.1;
-  doc["vibration"]  = 1.45;
-  doc["sound"]      = 38.5;
-  doc["power"]      = 28.4;
-  doc["motorState"] = digitalRead(PIN_RELAY) == HIGH ? "RUNNING" : "STOPPED";
+  StaticJsonDocument&lt;512&gt; doc;
+  doc["motorId"]    = "MOTOR-01";
+  doc["temp"]       = readTemperatureDHT();
+  doc["temp_ntc"]   = readTemperatureNTC();
+  doc["rpm"]        = calculateRPM();       // Calibrated 500-600 RPM
+  doc["current"]    = readCurrentINA219();  // I2C 0x40 Shunt
+  doc["vibration"]  = readVibrationMPU();   // I2C 0x68 RMS g
+  doc["sound"]      = readSoundEnvelope();  // 32-sample peak dB
+  doc["motorState"] = motorIsOn ? "RUNNING" : "STOPPED";
 
   String jsonResponse;
   serializeJson(doc, jsonResponse);
-
   server.sendHeader("Access-Control-Allow-Origin", "*");
   server.send(200, "application/json", jsonResponse);
 }
 
 void setup() {
   Serial.begin(115200);
-  pinMode(PIN_RELAY, OUTPUT);
-  digitalWrite(PIN_RELAY, HIGH);
-
+  Wire.begin(21, 22);
+  pinMode(PIN_RPM_SENSOR, INPUT_PULLUP);
+  attachInterrupt(digitalPinToInterrupt(PIN_RPM_SENSOR), rpmPulseISR, FALLING);
+  ledcSetup(0, 5000, 8);
+  ledcAttachPin(PIN_MOSFET_PWM, 0);
   WiFi.softAP(ssid, password);
-  Serial.print("ESP32 AP IP: http://");
-  Serial.println(WiFi.softAPIP());
-
   server.on("/api/telemetry", HTTP_GET, handleTelemetry);
   server.begin();
-}
-
-void loop() {
-  server.handleClient();
-}
-</code></pre>
+}</code></pre>
                     </div>
                 </div>
             </section>
@@ -736,6 +1003,118 @@ void loop() {
                             </thead>
                             <tbody id="events-table-body">
                                 <!-- Populated dynamically by app.js -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SECTION 7: ARCHITECTURE & INDUSTRIAL ROI TAB -->
+            <section id="tab-architecture" class="tab-page">
+                <div class="section-title-row">
+                    <div>
+                        <h2>System Architecture, Sensor Protocols & Industrial ROI</h2>
+                        <p class="section-desc">End-to-end edge-to-cloud engineering blueprint & cost justification vs legacy analyzers.</p>
+                    </div>
+                </div>
+
+                <div class="roi-highlight-grid">
+                    <div class="roi-stat-card">
+                        <span class="roi-lbl">MotoSafe Retrofit Cost</span>
+                        <div class="roi-num">₹1,850</div>
+                        <span class="roi-lbl">ESP32 + 6 Industrial Sensors (vs ₹85,000+ SKF/Fluke)</span>
+                    </div>
+                    <div class="roi-stat-card">
+                        <span class="roi-lbl">Cost Reduction</span>
+                        <div class="roi-num text-info">97.8%</div>
+                        <span class="roi-lbl">Affordable for MSMEs, Water Pumps & CNC Workshops</span>
+                    </div>
+                    <div class="roi-stat-card">
+                        <span class="roi-lbl">Fault Detection Lead Time</span>
+                        <div class="roi-num text-warning">4–12 hrs</div>
+                        <span class="roi-lbl">Early anomaly & slope warning before winding burnout</span>
+                    </div>
+                    <div class="roi-stat-card">
+                        <span class="roi-lbl">Edge Trip Response</span>
+                        <div class="roi-num">&lt; 100 ms</div>
+                        <span class="roi-lbl">Autonomous PWM cutoff even if cloud disconnects</span>
+                    </div>
+                </div>
+
+                <div class="arch-flow-grid">
+                    <div class="arch-stage-card">
+                        <span class="arch-stage-num">Layer 01 • Edge Acquisition</span>
+                        <h3>ESP32 Multi-Protocol Sensing</h3>
+                        <ul>
+                            <li><strong>I2C Bus (GPIO 21/22):</strong> MPU6050 3-axis RMS vibration, INA219 shunt current, 16×2 LCD.</li>
+                            <li><strong>Hardware Interrupt (GPIO 27):</strong> Non-blocking optical tachometer pulse counter.</li>
+                            <li><strong>12-bit ADC (GPIO 34/35):</strong> Steinhart-Hart NTC probe & 32-sample acoustic envelope.</li>
+                            <li><strong>5 kHz LEDC PWM (GPIO 25):</strong> Smooth MOSFET speed control & autonomous trip cutoff.</li>
+                        </ul>
+                    </div>
+
+                    <div class="arch-stage-card">
+                        <span class="arch-stage-num">Layer 02 • Transport & Broker</span>
+                        <h3>Node.js + WebSocket + MQTT</h3>
+                        <ul>
+                            <li><strong>Dual Mode:</strong> Local Wi-Fi REST API (`192.168.4.1`) or Cloud MQTT (`broker.hivemq.com`).</li>
+                            <li><strong>WebSocket Stream (`/ws`):</strong> Real-time push telemetry to browser dashboards.</li>
+                            <li><strong>Persistence Engine:</strong> Logs anomalies, trip events, and runtime hours with CSV/PDF export.</li>
+                            <li><strong>Digital Twin Fallback:</strong> Physics simulation engine for hardware-independent validation.</li>
+                        </ul>
+                    </div>
+
+                    <div class="arch-stage-card">
+                        <span class="arch-stage-num">Layer 03 • Predictive Intelligence</span>
+                        <h3>Diagnostics & Safety Engine</h3>
+                        <ul>
+                            <li><strong>AI Root-Cause Classifier:</strong> Distinguishes Unbalance, Bearing Wear, Overload & Stall.</li>
+                            <li><strong>FFT Harmonic Analyzer:</strong> Separates `1×`, `2×`, `3× RPM` & `BPFO` frequency energy.</li>
+                            <li><strong>Auto-Learn Baseline:</strong> 10-second statistical Mean ($\mu$) & StdDev ($\sigma$) Z-score calibration.</li>
+                            <li><strong>3-Tick Hysteresis Filter:</strong> Eliminates transient sensor noise & false-positive trips.</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="table-card">
+                    <div class="table-header">
+                        <h3>Fault Signature Matrix (Multi-Sensor Fusion Logic)</h3>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="custom-table">
+                            <thead>
+                                <tr>
+                                    <th>Fault Mode</th>
+                                    <th>Primary Signature</th>
+                                    <th>FFT / Secondary Cue</th>
+                                    <th>Autonomous Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><strong>Thermal Runaway</strong></td>
+                                    <td>Temp &gt; 45°C &amp; +dT/dt slope</td>
+                                    <td>Current normal (cooling blocked)</td>
+                                    <td>Warning at 45°C → Trip at 52°C</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Bearing Wear / Unbalance</strong></td>
+                                    <td>Vibration &gt; 2.3 g RMS</td>
+                                    <td>1× RPM &amp; BPFO FFT peaks + Sound &gt; 55 dB</td>
+                                    <td>Schedule Lubrication / Balancing</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Electrical Overload</strong></td>
+                                    <td>Current &gt; 3.5 A</td>
+                                    <td>RPM slip drop + rising winding temp</td>
+                                    <td>Load Shed Alert → Trip &gt; 4.2 A</td>
+                                </tr>
+                                <tr>
+                                    <td><strong>Locked Rotor / Stall</strong></td>
+                                    <td>RPM = 0 while PWM &gt; 30%</td>
+                                    <td>Inrush current spike (&gt; 4.5 A)</td>
+                                    <td>Instant Safe Shutdown (PWM 0%)</td>
+                                </tr>
                             </tbody>
                         </table>
                     </div>
@@ -823,6 +1202,6 @@ void loop() {
         </div>
     </div>
 
-    <script src="app.js?v=2.3"></script>
+    <script src="app.js?v=3.0"></script>
 </body>
 </html>
