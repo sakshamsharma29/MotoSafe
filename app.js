@@ -175,11 +175,15 @@ document.addEventListener('DOMContentLoaded', () => {
     syncUIControlsToMotor();
     startTwinAnimationLoop();
 
-    // Render initial snapshot right away so zero blank screens
-    const activeMotor = state.motors[state.activeMotorId];
-    if (activeMotor.telemetryHistory.length > 0) {
-        const latest = activeMotor.telemetryHistory[activeMotor.telemetryHistory.length - 1];
-        processTelemetry(latest, true);
+    // Render initial snapshot right away so zero blank screens in Digital Twin mode
+    if (CONFIG.dataSource === 'mock') {
+        const activeMotor = state.motors[state.activeMotorId];
+        if (activeMotor.telemetryHistory.length > 0) {
+            const latest = activeMotor.telemetryHistory[activeMotor.telemetryHistory.length - 1];
+            processTelemetry(latest, true);
+        }
+    } else {
+        renderHardwareOfflineState();
     }
 
     startTelemetryLoop();
@@ -378,6 +382,9 @@ function startTelemetryLoop() {
 
         if (CONFIG.dataSource === 'websocket') {
             ensureWebSocketConnected();
+            if (!state.isHardwareConnected) {
+                renderHardwareOfflineState();
+            }
             return;
         }
 
@@ -394,6 +401,8 @@ function startTelemetryLoop() {
             syncActiveMotorRefs();
             processTelemetry(dataPoint, false);
             updateFleetPill(state.activeMotorId, dataPoint.healthScore, active.motorState);
+        } else {
+            renderHardwareOfflineState();
         }
     }, CONFIG.pollingIntervalMs);
 }
@@ -512,9 +521,17 @@ async function fetchExternalTelemetry() {
         clearTimeout(timeoutId);
 
         if (res.ok) {
+            const esp = await res.json();
+            // For backend MQTT bridge, require genuine hardware packets (not empty 0/STOPPED init cache)
+            if (CONFIG.dataSource === 'mqtt' && !esp.hardwareConnected) {
+                state.isHardwareConnected = false;
+                state.motors[state.activeMotorId].motorState = 'STOPPED';
+                syncActiveMotorRefs();
+                return null;
+            }
+
             state.isHardwareConnected = true;
             state.hardwareOfflineTicks = 0;
-            const esp = await res.json();
             const temp_dht = esp.temp_dht !== undefined ? Number(parseFloat(esp.temp_dht).toFixed(1)) : Number(parseFloat(esp.temp || 0).toFixed(1));
             const temp_ntc = esp.temp_ntc !== undefined ? Number(parseFloat(esp.temp_ntc).toFixed(1)) : 0.0;
             const temp = temp_dht > 0 ? temp_dht : (temp_ntc > 0 ? temp_ntc : Number(parseFloat(esp.temp || 0).toFixed(1)));
@@ -540,10 +557,8 @@ async function fetchExternalTelemetry() {
     } catch (err) {
         state.hardwareOfflineTicks++;
         state.isHardwareConnected = false;
-        if (state.hardwareOfflineTicks >= 2) {
-            logEvent('WARN', 'Data Source', 'Hardware Offline', 'Auto-Fallback', 'Digital Twin Simulation');
-            setDataSource('mock');
-        }
+        state.motors[state.activeMotorId].motorState = 'STOPPED';
+        syncActiveMotorRefs();
     }
     return null;
 }
@@ -554,32 +569,62 @@ function ensureWebSocketConnected() {
         const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
         wsClient = new WebSocket(`${wsProto}//${window.location.host}/ws`);
         wsClient.onopen = () => {
-            state.isHardwareConnected = true;
+            // Wait for real hardware telemetry before marking hardware connected
             updateConnectionHeader();
         };
         wsClient.onmessage = (event) => {
+            if (CONFIG.dataSource !== 'websocket') return;
             try {
                 const payload = JSON.parse(event.data);
+                if (!payload || payload.type === 'CONTROL_UPDATE') return;
                 const d = payload.type === 'INIT' ? payload.telemetry : payload;
-                if (!d || payload.type === 'CONTROL_UPDATE') return;
+                if (!d) return;
+
                 const active = state.motors[state.activeMotorId];
+                const hasRealHardware = d.hardwareConnected === true || (d.temp > 0 || d.voltage > 0 || d.rpm > 0);
+                if (!hasRealHardware) {
+                    state.isHardwareConnected = false;
+                    active.motorState = 'STOPPED';
+                    syncActiveMotorRefs();
+                    renderHardwareOfflineState();
+                    return;
+                }
+
+                state.isHardwareConnected = true;
+                if (d.motorState) active.motorState = d.motorState;
                 d.timestamp = d.timestamp || new Date().toTimeString().split(' ')[0];
                 d.healthScore = computeHealthScore(d, active);
                 active.healthScore = d.healthScore;
                 active.telemetryHistory.push(d);
                 if (active.telemetryHistory.length > CONFIG.historyMaxLength) active.telemetryHistory.shift();
                 syncActiveMotorRefs();
+                syncUIControlsToMotor();
                 processTelemetry(d, false);
+                updateFleetPill(state.activeMotorId, d.healthScore, active.motorState);
             } catch (e) {
                 console.warn('WS parse error:', e);
             }
         };
         wsClient.onerror = () => {
             state.isHardwareConnected = false;
-            setDataSource('mock');
+            if (CONFIG.dataSource === 'websocket') {
+                state.motors[state.activeMotorId].motorState = 'STOPPED';
+                syncActiveMotorRefs();
+                renderHardwareOfflineState();
+            }
+        };
+        wsClient.onclose = () => {
+            wsClient = null;
+            if (CONFIG.dataSource === 'websocket') {
+                state.isHardwareConnected = false;
+                state.motors[state.activeMotorId].motorState = 'STOPPED';
+                syncActiveMotorRefs();
+                renderHardwareOfflineState();
+            }
         };
     } catch (e) {
-        setDataSource('mock');
+        state.isHardwareConnected = false;
+        renderHardwareOfflineState();
     }
 }
 
@@ -1025,6 +1070,138 @@ function safeText(id, val) {
 function safeHTML(id, html) {
     const el = document.getElementById(id);
     if (el) el.innerHTML = html;
+}
+
+function renderHardwareOfflineState() {
+    const active = state.motors[state.activeMotorId];
+    active.motorState = 'STOPPED';
+    syncActiveMotorRefs();
+    currentVisualRpm = 0;
+
+    updateConnectionHeader();
+
+    // Top Status Pill
+    const statusPill = document.getElementById('system-status-badge');
+    const statusText = document.getElementById('system-status-text');
+    if (statusPill && statusText) {
+        statusPill.className = 'system-status-pill badge-critical-mode';
+        statusText.innerHTML = '<span class="status-indicator-dot offline"></span> NO HARDWARE';
+    }
+
+    // Sidebar Motor Status
+    const sideStateEl = document.getElementById('sidebar-motor-state');
+    if (sideStateEl) {
+        sideStateEl.textContent = 'OFFLINE';
+        sideStateEl.style.color = 'var(--danger)';
+    }
+    const sideDot = document.getElementById('sidebar-motor-dot');
+    if (sideDot) sideDot.className = 'status-indicator-dot offline';
+    safeHTML('sidebar-control-source', '<i class="fa-solid fa-link-slash text-danger"></i> Source: No Hardware');
+
+    const toggleSwitch = document.getElementById('toggle-motor-state');
+    if (toggleSwitch) toggleSwitch.checked = false;
+
+    // Metric Cards -> Offline / Zero
+    safeText('health-score-display', '--');
+    safeText('sidebar-health-val', 'OFFLINE');
+    const healthBar = document.getElementById('sidebar-health-bar');
+    if (healthBar) healthBar.style.width = '0%';
+    const rulText = document.getElementById('val-rul-text');
+    if (rulText) {
+        rulText.textContent = 'Hardware Disconnected';
+        rulText.className = 'text-danger';
+    }
+    const healthBadge = document.getElementById('health-badge');
+    const riskLevel = document.getElementById('risk-level-display');
+    if (healthBadge && riskLevel) {
+        healthBadge.className = 'badge badge-danger';
+        healthBadge.textContent = 'OFFLINE';
+        riskLevel.className = 'risk-level text-danger';
+        riskLevel.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> No ESP32 Signal';
+    }
+
+    safeText('val-temp', '--');
+    safeText('val-temp-dht', '--');
+    safeText('val-temp-ntc', 'OFF');
+    safeText('val-rpm', '0');
+    safeText('val-current', '0.00');
+    safeText('val-vibration', '0.00');
+    safeText('val-sound', '0.0');
+    safeText('val-power-inline', '(0.0 W)');
+    safeText('val-voltage-inline', '-- V');
+    safeText('val-efficiency', '0.0');
+    safeText('val-torque-display', '0.00 Nm');
+
+    [
+        ['temp-status-badge', 'dev-temp', 'No Signal'],
+        ['rpm-status-badge', 'dev-rpm', 'Offline'],
+        ['current-status-badge', 'dev-current', '0.00 A'],
+        ['vibration-status-badge', 'dev-vibration', '0.00 g'],
+        ['sound-status-badge', 'dev-sound', '0.0 dB']
+    ].forEach(([bId, dId, msg]) => {
+        const b = document.getElementById(bId);
+        const d = document.getElementById(dId);
+        if (b) { b.className = 'badge badge-neutral'; b.textContent = 'OFFLINE'; }
+        if (d) { d.className = 'deviation-pill neutral'; d.innerHTML = `<i class="fa-solid fa-wifi-slash"></i> ${msg}`; }
+    });
+
+    // Digital Twin Offline
+    safeText('twin-val-temp', '-- °C');
+    safeText('twin-val-rpm', '0 RPM');
+    safeText('twin-val-vib', '0.00 g');
+    safeText('twin-val-power', '0.0 W');
+    const led = document.getElementById('twin-power-led');
+    if (led) led.setAttribute('fill', '#ef4444');
+    const svgContainer = document.getElementById('motor-svg-container');
+    if (svgContainer) svgContainer.classList.remove('vibrating');
+    const interlockBadge = document.getElementById('twin-interlock-badge');
+    if (interlockBadge) {
+        interlockBadge.className = 'badge badge-danger';
+        interlockBadge.innerHTML = '<i class="fa-solid fa-wifi-slash"></i> NO HARDWARE';
+    }
+
+    // AI Diagnostics Offline
+    const diagBadge = document.getElementById('diag-status-badge');
+    if (diagBadge) { diagBadge.className = 'badge badge-danger'; diagBadge.textContent = 'NO SIGNAL'; }
+    const diagBox = document.getElementById('diag-main-box');
+    if (diagBox) diagBox.className = 'diag-main-box danger';
+    safeText('diag-fault-name', 'Waiting for ESP32 Hardware Telemetry');
+    safeText('diag-confidence', 'Hardware Offline');
+    safeText('diag-action-text', `No physical ESP32 connected on ${CONFIG.dataSource.toUpperCase()} stream. Connect hardware or switch Mode to Digital Twin Simulation.`);
+    safeText('diag-thermal-slope', '-- °C/min');
+    safeText('diag-ttf-text', 'No telemetry stream');
+    safeText('diag-zscore', '-- σ');
+
+    // Alerts Box
+    const alertsContainer = document.getElementById('alerts-container');
+    const badgeCount = document.getElementById('alert-count-badge');
+    if (alertsContainer && badgeCount) {
+        badgeCount.textContent = '1 Alert';
+        alertsContainer.innerHTML = `
+            <div class="alert-item danger-alert">
+                <i class="fa-solid fa-wifi-slash text-danger" style="font-size: 20px; margin-top: 2px;"></i>
+                <div class="alert-content">
+                    <h5>No ESP32 Hardware Connected (${CONFIG.dataSource.toUpperCase()} Mode)</h5>
+                    <p>Motor is STOPPED/OFFLINE because no live hardware packets are arriving. Connect ESP32 or click <strong>Mode</strong> in the top bar to switch back to <strong>Digital Twin Simulation</strong>.</p>
+                    <div class="alert-time">${new Date().toTimeString().split(' ')[0]}</div>
+                </div>
+            </div>
+        `;
+    }
+
+    // Live Sensors Tab Offline
+    safeText('sensor-page-temp', '-- °C');
+    safeText('sensor-page-temp-ntc', 'OFFLINE');
+    safeText('sensor-page-rpm', '0 RPM');
+    safeText('sensor-page-slip', '0.0%');
+    safeText('sensor-page-current', '0.00 A');
+    safeText('sensor-page-voltage', '-- V');
+    safeText('sensor-page-power', '0.0 W');
+    safeText('sensor-page-vib', '0.00 g');
+    safeText('sensor-page-freq', '0.0 Hz');
+    safeText('sensor-page-sound', '0.0 dB');
+
+    Object.keys(state.motors).forEach(id => updateFleetPill(id, 0, 'STOPPED'));
 }
 
 function updateFleetPill(motorId, score, motorState) {
@@ -1599,6 +1776,17 @@ function loadSavedThresholds() {
 
 function setMotorState(newState) {
     const active = state.motors[state.activeMotorId];
+
+    // Prevent pretending motor started when in hardware mode with no hardware connected
+    if (newState === 'RUNNING' && CONFIG.dataSource !== 'mock' && !state.isHardwareConnected) {
+        const toggleSwitch = document.getElementById('toggle-motor-state');
+        if (toggleSwitch) toggleSwitch.checked = false;
+        const modal = document.getElementById('offline-alert-modal');
+        if (modal) modal.style.display = 'flex';
+        logEvent('WARN', 'Safety Interlock', 'Start Blocked', active.id, 'No ESP32 Hardware Connected');
+        return;
+    }
+
     active.motorState = newState;
     if (newState === 'RUNNING' && active.targetPwm === 0) active.targetPwm = 95;
     syncActiveMotorRefs();
@@ -1620,6 +1808,11 @@ function setMotorState(newState) {
 }
 
 function injectFault(type, description) {
+    if (CONFIG.dataSource !== 'mock' && !state.isHardwareConnected) {
+        const modal = document.getElementById('offline-alert-modal');
+        if (modal) modal.style.display = 'flex';
+        return;
+    }
     const active = state.motors[state.activeMotorId];
     if (active.motorState !== 'RUNNING') {
         active.motorState = 'RUNNING';
@@ -1639,16 +1832,50 @@ function loadSavedDataSource() {
     } else {
         CONFIG.dataSource = 'mock';
     }
+    if (CONFIG.dataSource !== 'mock') {
+        state.isHardwareConnected = false;
+        Object.keys(state.motors).forEach(id => { state.motors[id].motorState = 'STOPPED'; });
+        syncActiveMotorRefs();
+    }
     const modeSelect = document.getElementById('select-data-mode');
     if (modeSelect) modeSelect.value = CONFIG.dataSource;
     updateConnectionHeader();
 }
 
 function setDataSource(mode) {
+    if (wsClient) {
+        try { wsClient.close(); } catch (e) {}
+        wsClient = null;
+    }
+
     CONFIG.dataSource = mode;
     localStorage.setItem('motosafe_data_source', mode);
     const modeSelect = document.getElementById('select-data-mode');
     if (modeSelect) modeSelect.value = mode;
+
+    state.hardwareOfflineTicks = 0;
+    state.isHardwareConnected = false;
+
+    const active = state.motors[state.activeMotorId];
+    if (mode === 'mock') {
+        Object.keys(state.motors).forEach(id => {
+            if (state.motors[id].motorState !== 'TRIPPED') {
+                state.motors[id].motorState = 'RUNNING';
+                if (state.motors[id].targetPwm === 0) state.motors[id].targetPwm = 95;
+            }
+        });
+        syncActiveMotorRefs();
+        syncUIControlsToMotor();
+        const latest = active.telemetryHistory[active.telemetryHistory.length - 1];
+        if (latest) processTelemetry(latest, true);
+    } else {
+        Object.keys(state.motors).forEach(id => { state.motors[id].motorState = 'STOPPED'; });
+        syncActiveMotorRefs();
+        syncUIControlsToMotor();
+        renderHardwareOfflineState();
+        if (mode === 'websocket') ensureWebSocketConnected();
+    }
+
     updateConnectionHeader();
 }
 
@@ -1661,7 +1888,7 @@ function updateConnectionHeader() {
     } else if (state.isHardwareConnected) {
         connIndicator.innerHTML = `<i class="fa-solid fa-circle-check text-success"></i> <span id="data-source-label" class="text-success">ESP32 Live (${CONFIG.dataSource.toUpperCase()})</span>`;
     } else {
-        connIndicator.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-danger"></i> <span id="data-source-label" class="text-danger">Connecting (${CONFIG.dataSource.toUpperCase()})...</span>`;
+        connIndicator.innerHTML = `<i class="fa-solid fa-triangle-exclamation text-danger"></i> <span id="data-source-label" class="text-danger">No Hardware (${CONFIG.dataSource.toUpperCase()})</span>`;
     }
 }
 

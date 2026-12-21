@@ -18,9 +18,16 @@ const PORT = process.env.PORT || 3000;
 app.use(cors());
 app.use(express.json());
 
+// Track whether real ESP32 hardware has actually reported recently (10s TTL)
+let lastHardwarePacketTime = 0;
+function isHardwareActive() {
+    return lastHardwarePacketTime > 0 && (Date.now() - lastHardwarePacketTime) < 10000;
+}
+
 // Initialize MQTT PubSub Client
 const mqttService = new MotoSafeMQTTClient((mqttPayload) => {
     // Received telemetry via MQTT from ESP32
+    lastHardwarePacketTime = Date.now();
     if (mqttPayload.temp !== undefined) latestTelemetry.temp = parseFloat(mqttPayload.temp);
     if (mqttPayload.temp_dht !== undefined) latestTelemetry.temp_dht = parseFloat(mqttPayload.temp_dht);
     if (mqttPayload.temp_ntc !== undefined) latestTelemetry.temp_ntc = parseFloat(mqttPayload.temp_ntc);
@@ -33,6 +40,7 @@ const mqttService = new MotoSafeMQTTClient((mqttPayload) => {
 
     latestTelemetry.timestamp = new Date().toTimeString().split(' ')[0];
     latestTelemetry.motorState = motorState;
+    latestTelemetry.hardwareConnected = true;
     latestTelemetry.healthScore = computeHealth(latestTelemetry);
     telemetryHistory.push({ ...latestTelemetry });
     if (telemetryHistory.length > 50) telemetryHistory.shift();
@@ -152,7 +160,10 @@ function saveDatabase() {
 
 // 1. GET Live Telemetry
 app.get('/api/telemetry/live', (req, res) => {
-    res.json(latestTelemetry);
+    res.json({
+        ...latestTelemetry,
+        hardwareConnected: isHardwareActive()
+    });
 });
 
 // 2. GET Telemetry History (Database logs)
@@ -163,6 +174,7 @@ app.get('/api/telemetry/history', (req, res) => {
 // 3. POST ESP32 Telemetry Receiver (Hardware ESP32 Posts Here)
 app.post('/api/telemetry', (req, res) => {
     const data = req.body;
+    lastHardwarePacketTime = Date.now();
     if (data.temp !== undefined) latestTelemetry.temp = parseFloat(data.temp);
     if (data.temp_dht !== undefined) latestTelemetry.temp_dht = parseFloat(data.temp_dht);
     if (data.temp_ntc !== undefined) latestTelemetry.temp_ntc = parseFloat(data.temp_ntc);
@@ -177,6 +189,7 @@ app.post('/api/telemetry', (req, res) => {
     latestTelemetry.timestamp = new Date().toTimeString().split(' ')[0];
     latestTelemetry.power = Number((latestTelemetry.voltage * latestTelemetry.current).toFixed(1));
     latestTelemetry.motorState = motorState;
+    latestTelemetry.hardwareConnected = true;
     latestTelemetry.healthScore = computeHealth(latestTelemetry);
 
     telemetryHistory.push({ ...latestTelemetry });
@@ -240,7 +253,11 @@ function broadcastWebSocket(payload) {
 // WebSocket Connection Event
 wss.on('connection', (ws) => {
     console.log('⚡ Browser Dashboard Client Connected to WebSocket Stream');
-    ws.send(JSON.stringify({ type: 'INIT', telemetry: latestTelemetry, history: telemetryHistory }));
+    ws.send(JSON.stringify({
+        type: 'INIT',
+        telemetry: { ...latestTelemetry, hardwareConnected: isHardwareActive() },
+        history: telemetryHistory
+    }));
 });
 
 // Mock telemetry generation disabled for real hardware operation
