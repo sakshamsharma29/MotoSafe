@@ -530,6 +530,7 @@ async function fetchExternalTelemetry() {
                 return null;
             }
 
+            const wasConnected = state.isHardwareConnected;
             state.isHardwareConnected = true;
             state.hardwareOfflineTicks = 0;
             const temp_dht = esp.temp_dht !== undefined ? Number(parseFloat(esp.temp_dht).toFixed(1)) : Number(parseFloat(esp.temp || 0).toFixed(1));
@@ -543,7 +544,12 @@ async function fetchExternalTelemetry() {
             const sound = Number(parseFloat(esp.sound || 0).toFixed(1));
             const power = Number((voltage * current).toFixed(1));
             const active = state.motors[state.activeMotorId];
-            if (esp.motorState) active.motorState = esp.motorState;
+            const prevState = active.motorState;
+            if (esp.motorState && active.motorState !== 'TRIPPED') active.motorState = esp.motorState;
+            if (!wasConnected || prevState !== active.motorState) {
+                syncActiveMotorRefs();
+                syncUIControlsToMotor();
+            }
             if (active.motorState === 'RUNNING') active.runningSeconds++;
 
             return {
@@ -865,6 +871,17 @@ function triggerAutonomousTrip(motorObj, reason) {
         syncUIControlsToMotor();
     }
 
+    if (CONFIG.dataSource !== 'mock') {
+        fetch('/api/control', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ state: 'STOPPED', pwm: 0, source: 'AUTO_SAFETY_TRIP' })
+        }).catch(() => {});
+        if (CONFIG.dataSource === 'rest') {
+            fetch('http://192.168.4.1/api/control?state=STOPPED', { mode: 'no-cors' }).catch(() => {});
+        }
+    }
+
     logEvent('CRITICAL', 'Auto Safety Trip', 'PWM → 0%', motorObj.id, reason);
     triggerAudioAlert();
     updateFleetPill(motorObj.id, 15, 'TRIPPED');
@@ -887,6 +904,18 @@ function resetSafetyTrip() {
     resetPersistenceCounters();
     syncActiveMotorRefs();
     syncUIControlsToMotor();
+
+    if (CONFIG.dataSource !== 'mock' && state.isHardwareConnected) {
+        fetch('/api/control', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ state: 'RUNNING', pwm: 95 })
+        }).catch(() => {});
+        if (CONFIG.dataSource === 'rest') {
+            fetch('http://192.168.4.1/api/control?state=RUNNING', { mode: 'no-cors' }).catch(() => {});
+        }
+    }
+
     logEvent('INFO', 'Interlock Reset', 'RUNNING', active.id, 'Fault Cleared');
 }
 
