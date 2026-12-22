@@ -88,14 +88,22 @@ void setMotorPower(bool turnOn, int speedPercent = -1) {
   
   if (motorIsOn) {
     int dutyCycle = map(targetPwmPercent > 0 ? targetPwmPercent : 95, 0, 100, 0, 255);
-    ledcWrite(PWM_CHANNEL, dutyCycle);
+    #if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
+      ledcWrite(PIN_MOSFET_PWM, dutyCycle);
+    #else
+      ledcWrite(PWM_CHANNEL, dutyCycle);
+    #endif
     digitalWrite(PIN_STATUS_LED, HIGH);
     Serial.print("⚡ [MOTOR ON] Speed: ");
     Serial.print(targetPwmPercent > 0 ? targetPwmPercent : 95);
     Serial.print("% | PWM Duty: ");
     Serial.println(dutyCycle);
   } else {
-    ledcWrite(PWM_CHANNEL, 0); // Gate 0V
+    #if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
+      ledcWrite(PIN_MOSFET_PWM, 0); // Gate 0V
+    #else
+      ledcWrite(PWM_CHANNEL, 0); // Gate 0V
+    #endif
     digitalWrite(PIN_STATUS_LED, LOW);
     Serial.println("🛑 [MOTOR OFF] MOSFET Gate 0V");
   }
@@ -558,9 +566,13 @@ void setup() {
   pinMode(PIN_RPM_SENSOR, INPUT_PULLUP);
   attachInterrupt(digitalPinToInterrupt(PIN_RPM_SENSOR), rpmPulseISR, FALLING);
 
-  // Configure ESP32 LEDC PWM on GPIO 25
-  ledcSetup(PWM_CHANNEL, PWM_FREQ, PWM_RESOLUTION);
-  ledcAttachPin(PIN_MOSFET_PWM, PWM_CHANNEL);
+  // Configure ESP32 LEDC PWM on GPIO 25 (Supports ESP32 Core 2.x & 3.x)
+  #if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
+    ledcAttach(PIN_MOSFET_PWM, PWM_FREQ, PWM_RESOLUTION);
+  #else
+    ledcSetup(PWM_CHANNEL, PWM_FREQ, PWM_RESOLUTION);
+    ledcAttachPin(PIN_MOSFET_PWM, PWM_CHANNEL);
+  #endif
 
   // Default Motor State to STOPPED on Boot (Controlled via Web Dashboard / REST / MQTT)
   activeControlSource = "WEB_DASHBOARD";
