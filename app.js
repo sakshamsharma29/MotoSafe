@@ -727,9 +727,10 @@ function computeZScore(data, motorObj) {
     const currMean = learned ? learned.current.mean : b.current.targetMid;
     const currStd = learned ? Math.max(0.1, learned.current.std) : b.current.std;
 
-    const zT = Math.abs(data.temp - tempMean) / tempStd;
-    const zV = Math.abs(data.vibration - vibMean) / vibStd;
-    const zC = Math.abs(data.current - currMean) / currStd;
+    // Use upper-tail Z-score when below default industrial target (cool winter temp 20°C or calm 0.14g is healthy!)
+    const zT = learned ? Math.abs(data.temp - tempMean) / tempStd : Math.max(0, (data.temp - tempMean) / tempStd);
+    const zV = learned ? Math.abs(data.vibration - vibMean) / vibStd : Math.max(0, (data.vibration - vibMean) / vibStd);
+    const zC = learned ? Math.abs(data.current - currMean) / currStd : Math.max(0, (data.current - currMean) / currStd);
     return Number(Math.max(zT, zV, zC).toFixed(2));
 }
 

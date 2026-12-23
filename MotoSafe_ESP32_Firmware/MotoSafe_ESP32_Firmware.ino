@@ -347,14 +347,10 @@ float readSound() {
 
   int avgVal = sum / 32;
   int p2p = maxVal - minVal;
-  int digVal = digitalRead(PIN_SOUND);
 
-  // Dynamic continuous sound dB response (38-42 dB ambient, up to 85 dB loud)
-  float baseDb = 38.0 + ((avgVal % 25) * 0.1);
-  float soundDb = baseDb + (p2p * 0.12);
-  if (digVal == HIGH) {
-    soundDb = max(soundDb, 65.0f); // Digital mic pulse detected
-  }
+  // Calibrated analog envelope (38-45 dB quiet/normal motor, 60-85 dB loud knock/clap)
+  float baseDb = 38.0 + ((avgVal % 20) * 0.1);
+  float soundDb = baseDb + (p2p * 0.025);
   return constrain(soundDb, 36.0f, 88.0f);
 }
 
@@ -386,6 +382,7 @@ int calculateRPM() {
     } else {
       currentRealRPM = 0;
     }
+    Serial.printf("⚙️ [RPM] Pulses:%lu | Raw:%lu | Out:%d | PWM:%d%%\n", pulses, rawRpm, currentRealRPM, targetPwmPercent);
     lastRpmCalcTime = now;
   }
   return currentRealRPM;
