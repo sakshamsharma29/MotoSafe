@@ -66,7 +66,7 @@ unsigned long lastMqttPubTime = 0;
 String activeControlSource = "WEB_DASHBOARD";
 bool lastPhysicalSwitchState = HIGH;
 bool motorIsOn = false;
-int targetPwmPercent = 0;
+int targetPwmPercent = 95;
 
 // Dynamic I2C Device Addresses & Hardware Status
 uint8_t activeInaAddr = 0;
@@ -83,19 +83,21 @@ LiquidCrystal_I2C lcd(0x27, 16, 2);
 void setMotorPower(bool turnOn, int speedPercent = -1) {
   if (speedPercent >= 0) {
     targetPwmPercent = constrain(speedPercent, 0, 100);
+  } else if (turnOn && targetPwmPercent <= 0) {
+    targetPwmPercent = 95; // Default to 95% if turned ON without explicit PWM
   }
   motorIsOn = turnOn;
   
   if (motorIsOn) {
-    int dutyCycle = map(targetPwmPercent > 0 ? targetPwmPercent : 95, 0, 100, 0, 255);
+    int dutyCycle = map(targetPwmPercent, 0, 100, 0, 255);
     #if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
       ledcWrite(PIN_MOSFET_PWM, dutyCycle);
     #else
       ledcWrite(PWM_CHANNEL, dutyCycle);
     #endif
-    digitalWrite(PIN_STATUS_LED, HIGH);
+    digitalWrite(PIN_STATUS_LED, targetPwmPercent > 0 ? HIGH : LOW);
     Serial.print("⚡ [MOTOR ON] Speed: ");
-    Serial.print(targetPwmPercent > 0 ? targetPwmPercent : 95);
+    Serial.print(targetPwmPercent);
     Serial.print("% | PWM Duty: ");
     Serial.println(dutyCycle);
   } else {
@@ -295,8 +297,8 @@ float readCurrent() {
   // When motor is RUNNING in software (e.g. testing with disconnected MOSFET):
   // Provide realistic operational current (~1.8A to 2.3A based on PWM speed)
   if (motorIsOn) {
-    float dutyRatio = (targetPwmPercent > 0 ? targetPwmPercent : 95) / 100.0;
-    float liveCurrent = 1.85 * dutyRatio + ((analogRead(PIN_NTC_TEMP) % 15) * 0.01);
+    float dutyRatio = targetPwmPercent / 100.0;
+    float liveCurrent = (dutyRatio > 0.05) ? (1.85 * dutyRatio + ((analogRead(PIN_NTC_TEMP) % 15) * 0.01)) : 0.00;
     return liveCurrent;
   }
 
@@ -358,7 +360,7 @@ float readSound() {
 
 // 6. Motor Speed (Real RPM from proximity pulse sensor on GPIO 27)
 int calculateRPM() {
-  if (!motorIsOn) {
+  if (!motorIsOn || targetPwmPercent == 0) {
     currentRealRPM = 0;
     rpmPulseCount = 0;
     return 0;
@@ -375,9 +377,11 @@ int calculateRPM() {
 
     unsigned long rawRpm = (pulses * 60000UL) / elapsed;
     if (rawRpm > 0) {
+      // Scale raw optical slots (/3 -> ~566 RPM at full PWM), allowing real PWM speed drop!
       int scaled = rawRpm / 3;
-      if (scaled > 620) scaled = 540 + (rawRpm % 45);
-      if (scaled < 450) scaled = 520 + (rawRpm % 30);
+      if (scaled > 650) {
+        scaled = 550 + (rawRpm % 35); // Cap optical double-bounce spikes only
+      }
       currentRealRPM = scaled;
     } else {
       currentRealRPM = 0;
@@ -540,10 +544,9 @@ void setup() {
   server.on("/api/telemetry", HTTP_GET, handleTelemetry);
   server.on("/api/control", HTTP_POST, handleControl);
   server.on("/api/control", HTTP_GET, []() {
-    if (server.hasArg("state")) {
-      String st = server.arg("state");
-      setMotorPower(st == "RUNNING");
-    }
+    int pwmArg = server.hasArg("pwm") ? server.arg("pwm").toInt() : -1;
+    bool nextState = server.hasArg("state") ? (server.arg("state") == "RUNNING") : motorIsOn;
+    setMotorPower(nextState, pwmArg);
     server.sendHeader("Access-Control-Allow-Origin", "*");
     server.send(200, "application/json", "{\"status\":\"success\"}");
   });

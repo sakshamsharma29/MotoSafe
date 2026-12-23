@@ -1664,8 +1664,9 @@ function initControlEventListeners() {
         state.controlSource = e.target.value;
     });
 
-    // Live PWM Speed Slider
+    // Live PWM Speed Slider (Throttled direct + backend hardware sync)
     const pwmSlider = document.getElementById('range-motor-pwm');
+    let pwmSyncTimer = null;
     if (pwmSlider) {
         pwmSlider.addEventListener('input', (e) => {
             const pwmVal = parseInt(e.target.value);
@@ -1675,11 +1676,17 @@ function initControlEventListeners() {
             safeText('pwm-value-label', `Target: ${Math.round(active.baselines.rpm.targetMid * (pwmVal / 100))} RPM (${pwmVal}% duty)`);
 
             if (CONFIG.dataSource !== 'mock') {
-                fetch('/api/control', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ state: active.motorState, pwm: pwmVal })
-                }).catch(() => {});
+                clearTimeout(pwmSyncTimer);
+                pwmSyncTimer = setTimeout(() => {
+                    fetch('/api/control', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ state: active.motorState, pwm: pwmVal })
+                    }).catch(() => {});
+                    if (CONFIG.dataSource === 'rest') {
+                        fetch(`http://192.168.4.1/api/control?state=${active.motorState}&pwm=${pwmVal}`, { mode: 'no-cors' }).catch(() => {});
+                    }
+                }, 120);
             }
         });
     }
@@ -1829,7 +1836,7 @@ function setMotorState(newState) {
         }).catch(() => {});
 
         if (CONFIG.dataSource === 'rest') {
-            fetch(`http://192.168.4.1/api/control?state=${newState}`, { mode: 'no-cors' }).catch(() => {});
+            fetch(`http://192.168.4.1/api/control?state=${newState}&pwm=${active.targetPwm}`, { mode: 'no-cors' }).catch(() => {});
         }
     }
 
