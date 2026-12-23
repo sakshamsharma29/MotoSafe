@@ -9,7 +9,7 @@ const isHttps = typeof window !== 'undefined' && window.location.protocol === 'h
 const FLEET_PROFILES = {
     'MOTOR-01': {
         id: 'MOTOR-01',
-        name: 'Coolant Pump',
+        name: '12V DC Motor Rig',
         ratedVoltage: 12.1,
         baseRpm: 550,
         baseTemp: 36.2,
@@ -28,7 +28,7 @@ const FLEET_PROFILES = {
     },
     'MOTOR-02': {
         id: 'MOTOR-02',
-        name: 'HVAC Blower',
+        name: 'Aux Drive (Sim)',
         ratedVoltage: 24.0,
         baseRpm: 1150,
         baseTemp: 38.4,
@@ -47,7 +47,7 @@ const FLEET_PROFILES = {
     },
     'MOTOR-03': {
         id: 'MOTOR-03',
-        name: 'CNC Spindle',
+        name: 'High-Speed (Sim)',
         ratedVoltage: 48.0,
         baseRpm: 2400,
         baseTemp: 40.5,
@@ -1085,8 +1085,13 @@ function updateAIDiagnosticsCard(d) {
         zEl.className = `diag-mini-val ${zScore > 3.5 ? 'text-danger' : (zScore > 2.0 ? 'text-warning' : 'text-info')}`;
     }
 
-    const profile = FLEET_PROFILES[active.id];
-    safeText('diag-roi-saved', `₹${profile.replacementCost.toLocaleString('en-IN')}`);
+    const loadPct = active.motorState === 'RUNNING' ? Math.min(100, Math.round((d.current / b.current.critical) * 100)) : 0;
+    const loadEl = document.getElementById('diag-load-stress');
+    if (loadEl) {
+        loadEl.textContent = `${loadPct}% Load`;
+        loadEl.className = `diag-mini-val ${loadPct >= 85 ? 'text-danger' : (loadPct >= 65 ? 'text-warning' : 'text-success')}`;
+    }
+    safeText('diag-load-sub', `Of ${b.current.critical.toFixed(1)} A Max Cutoff`);
 }
 
 // --------------------------------------------------------------------------
@@ -1201,6 +1206,7 @@ function renderHardwareOfflineState() {
     safeText('diag-thermal-slope', '-- °C/min');
     safeText('diag-ttf-text', 'No telemetry stream');
     safeText('diag-zscore', '-- σ');
+    safeText('diag-load-stress', '-- %');
 
     // Alerts Box
     const alertsContainer = document.getElementById('alerts-container');

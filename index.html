@@ -93,21 +93,21 @@
                     <button class="fleet-item active" data-motor-id="MOTOR-01">
                         <div class="fleet-item-meta">
                             <span class="fleet-item-name">MOTOR-01</span>
-                            <span class="fleet-item-sub">Coolant Pump • 550 RPM</span>
+                            <span class="fleet-item-sub">12V DC Rig • 550 RPM</span>
                         </div>
                         <span class="fleet-score-pill" id="fleet-pill-MOTOR-01">100</span>
                     </button>
                     <button class="fleet-item" data-motor-id="MOTOR-02">
                         <div class="fleet-item-meta">
                             <span class="fleet-item-name">MOTOR-02</span>
-                            <span class="fleet-item-sub">HVAC Blower • 1150 RPM</span>
+                            <span class="fleet-item-sub">Aux Drive (Sim) • 1150 RPM</span>
                         </div>
                         <span class="fleet-score-pill" id="fleet-pill-MOTOR-02">100</span>
                     </button>
                     <button class="fleet-item" data-motor-id="MOTOR-03">
                         <div class="fleet-item-meta">
                             <span class="fleet-item-name">MOTOR-03</span>
-                            <span class="fleet-item-sub">CNC Spindle • 2400 RPM</span>
+                            <span class="fleet-item-sub">High-Speed (Sim) • 2400 RPM</span>
                         </div>
                         <span class="fleet-score-pill" id="fleet-pill-MOTOR-03">100</span>
                     </button>
@@ -430,9 +430,9 @@
                                 <span style="font-size: 10px; color: var(--text-dim);" id="diag-baseline-status">Default Industrial Profile</span>
                             </div>
                             <div class="diag-mini-box">
-                                <span class="diag-mini-label">Est. Downtime Saved</span>
-                                <span class="diag-mini-val text-success" id="diag-roi-saved">₹18,500</span>
-                                <span style="font-size: 10px; color: var(--text-dim);">vs Reactive Burnout</span>
+                                <span class="diag-mini-label">Current Load Stress</span>
+                                <span class="diag-mini-val text-success" id="diag-load-stress">16% Load</span>
+                                <span style="font-size: 10px; color: var(--text-dim);" id="diag-load-sub">Of 4.2 A Max Cutoff</span>
                             </div>
                         </div>
 
@@ -1202,6 +1202,6 @@ void setup() {
         </div>
     </div>
 
-    <script src="app.js?v=3.3"></script>
+    <script src="app.js?v=3.4"></script>
 </body>
 </html>
